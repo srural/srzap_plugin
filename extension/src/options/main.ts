@@ -1,4 +1,5 @@
 import {
+  buildStore,
   defaultSettings,
   loadStore,
   saveStore,
@@ -130,7 +131,8 @@ async function refreshList(): Promise<void> {
 async function removeProfile(profile: Profile): Promise<void> {
   if (!confirm(`Remover a configuração "${profile.name}"?`)) return;
   const store = await loadStore();
-  await saveStore({ profiles: store.profiles.filter((existing) => existing.id !== profile.id) });
+  const profiles = store.profiles.filter((existing) => existing.id !== profile.id);
+  await saveStore(buildStore(profiles, store.activeId));
   await refreshList();
 }
 
@@ -148,7 +150,7 @@ form.addEventListener("submit", async (event) => {
     const profiles = exists
       ? store.profiles.map((existing) => (existing.id === profile.id ? profile : existing))
       : [...store.profiles, profile];
-    await saveStore({ profiles });
+    await saveStore(buildStore(profiles, store.activeId ?? profile.id));
     dialog.close();
     await refreshList();
   } catch {

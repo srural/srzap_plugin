@@ -1,37 +1,106 @@
-import { PROFILES_KEY, loadStore, type Profile } from "../settings";
-import type { RegisteredCall } from "../ticketz/call-sync";
-import { Connection } from "./connection";
+import {
+  PROFILES_KEY,
+  findActiveProfile,
+  isSipConfigured,
+  isTicketzConfigured,
+  loadStore,
+  saveStore,
+  type Profile,
+  type ProfileStore,
+} from "../settings";
+import { Softphone, type SoftphoneHandlers } from "../sip/softphone";
+import {
+  addCallNote,
+  callAnsweredNote,
+  callEndedNote,
+  isInternalExtension,
+  registerIncomingCall,
+  type RegisteredCall,
+} from "../ticketz/call-sync";
+import { digitsOnly } from "../ticketz/client";
 
 const HISTORY_LIMIT = 20;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+const regStatus = $<HTMLSpanElement>("reg-status");
 const setupNotice = $<HTMLElement>("setup-notice");
-const connectionList = $<HTMLUListElement>("connection-list");
-const connectionTemplate = $<HTMLTemplateElement>("connection-template");
+const callCard = $<HTMLElement>("call-card");
+const callState = $<HTMLElement>("call-state");
+const callerNumber = $<HTMLElement>("caller-number");
+const ticketLine = $<HTMLElement>("ticket-line");
+const answerBtn = $<HTMLButtonElement>("answer-btn");
+const hangupBtn = $<HTMLButtonElement>("hangup-btn");
+const errorBox = $<HTMLElement>("error-box");
 const historyList = $<HTMLUListElement>("history-list");
 const historyEmpty = $<HTMLElement>("history-empty");
 const micNotice = $<HTMLElement>("mic-notice");
+const profileSwitch = $<HTMLElement>("profile-switch");
+const profileSelect = $<HTMLSelectElement>("profile-select");
 
-interface ConnectionEntry {
-  connection: Connection;
-  snapshot: string;
+type CallPhase = "idle" | "ringing" | "active";
+
+let softphone: Softphone | null = null;
+let phase: CallPhase = "idle";
+let currentRecord: Promise<RegisteredCall | null> = Promise.resolve(null);
+let answeredAt: Date | null = null;
+let currentCallerId = "";
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "Erro inesperado.";
 }
 
-const entries = new Map<string, ConnectionEntry>();
-let queue: Promise<void> = Promise.resolve();
+function setRegistration(registered: boolean, detail: string): void {
+  regStatus.textContent = detail;
+  regStatus.classList.toggle("pill-ok", registered);
+}
 
-function addHistoryEntry(record: RegisteredCall, connectionName: string): void {
+function showError(message: string): void {
+  errorBox.textContent = message;
+  errorBox.hidden = false;
+}
+
+function clearError(): void {
+  errorBox.hidden = true;
+  errorBox.textContent = "";
+}
+
+function renderCall(): void {
+  callCard.hidden = phase === "idle";
+  answerBtn.hidden = phase !== "ringing";
+  hangupBtn.hidden = phase === "idle";
+  hangupBtn.textContent = phase === "ringing" ? "Recusar" : "Desligar";
+  callState.textContent = phase === "ringing" ? "Chamada recebida" : "Em ligação";
+  if (phase === "idle") {
+    ticketLine.textContent = "";
+  }
+}
+
+function showTicketLine(text: string, url?: string): void {
+  ticketLine.textContent = "";
+  if (!url) {
+    ticketLine.textContent = text;
+    return;
+  }
+  const link = document.createElement("a");
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = text;
+  ticketLine.append(link);
+}
+
+function addHistoryEntry(record: RegisteredCall): void {
   const item = document.createElement("li");
   item.className = "history-item";
 
   const info = document.createElement("div");
   const number = document.createElement("strong");
   number.textContent = record.number;
-  const details = document.createElement("span");
-  details.className = "muted";
-  details.textContent = `${connectionName} · ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
-  info.append(number, " ", details);
+  const time = document.createElement("span");
+  time.className = "muted";
+  time.textContent = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  info.append(number, " ", time);
 
   item.append(info);
   historyList.prepend(item);
@@ -41,52 +110,128 @@ function addHistoryEntry(record: RegisteredCall, connectionName: string): void {
   historyEmpty.hidden = true;
 }
 
-async function removeEntry(id: string, entry: ConnectionEntry): Promise<void> {
-  entries.delete(id);
-  await entry.connection.stop();
-  entry.connection.element.remove();
-}
-
-function entryFor(profile: Profile): ConnectionEntry {
-  const existing = entries.get(profile.id);
-  if (existing) return existing;
-  const created: ConnectionEntry = {
-    connection: new Connection(connectionTemplate, addHistoryEntry),
-    snapshot: "",
-  };
-  entries.set(profile.id, created);
-  return created;
-}
-
-async function applyStore(): Promise<void> {
-  const { profiles } = await loadStore();
-  setupNotice.hidden = profiles.length > 0;
-
-  const ids = new Set(profiles.map((profile) => profile.id));
-  await Promise.all(
-    [...entries]
-      .filter(([id]) => !ids.has(id))
-      .map(([id, entry]) => removeEntry(id, entry)),
-  );
-
-  const starts: Promise<void>[] = [];
-  for (const profile of profiles) {
-    const entry = entryFor(profile);
-    connectionList.append(entry.connection.element);
-    const snapshot = JSON.stringify(profile);
-    if (entry.snapshot !== snapshot) {
-      entry.snapshot = snapshot;
-      starts.push(entry.connection.configure(profile));
-    }
+async function registerCallInTicketz(profile: Profile, callerId: string): Promise<RegisteredCall | null> {
+  if (isInternalExtension(callerId)) {
+    showTicketLine("Ramal interno: a liga\u00e7\u00e3o n\u00e3o foi registrada.");
+    return null;
   }
-  await Promise.all(starts);
+
+  if (!isTicketzConfigured(profile)) {
+    showTicketLine("Ticketz não configurado: a ligação não foi registrada.");
+    return null;
+  }
+
+  showTicketLine("Registrando ligação no Ticketz...");
+  try {
+    const record = await registerIncomingCall(profile, callerId);
+    showTicketLine(
+      record.reusedTicket ? "Ligação adicionada ao ticket existente" : "Novo ticket criado para a ligação",
+      record.ticketUrl,
+    );
+    addHistoryEntry(record);
+    return record;
+  } catch (error) {
+    showTicketLine("Não foi possível registrar a ligação no Ticketz.");
+    showError(errorMessage(error));
+    return null;
+  }
 }
 
-function refreshConnections(): void {
-  queue = queue
-    .then(applyStore)
-    .catch((error: unknown) => console.error("Falha ao atualizar as conexões", error));
+async function logCallNote(profile: Profile, note: string): Promise<void> {
+  const record = await currentRecord;
+  if (!record) return;
+  try {
+    await addCallNote(profile, record, note);
+  } catch (error) {
+    showError(errorMessage(error));
+  }
 }
+
+function createHandlers(profile: Profile): SoftphoneHandlers {
+  return {
+    onRegistrationChange: (registered, detail) => setRegistration(registered, detail),
+    onIncomingCall: (callerId) => {
+      clearError();
+      phase = "ringing";
+      currentCallerId = callerId;
+      callerNumber.textContent = digitsOnly(callerId) || "Número desconhecido";
+      renderCall();
+      answeredAt = null;
+      currentRecord = Promise.resolve(null);
+    },
+    onCallActive: () => {
+      phase = "active";
+      answeredAt = new Date();
+      renderCall();
+      currentRecord = registerCallInTicketz(profile, currentCallerId);
+      void logCallNote(profile, callAnsweredNote(answeredAt));
+    },
+    onCallEnded: () => {
+      const endedAt = new Date();
+      phase = "idle";
+      renderCall();
+      if (answeredAt) void logCallNote(profile, callEndedNote(answeredAt, endedAt));
+      answeredAt = null;
+    },
+  };
+}
+
+function renderProfileSelect(store: ProfileStore): void {
+  profileSwitch.hidden = store.profiles.length === 0;
+  profileSelect.replaceChildren(
+    ...store.profiles.map((profile) => {
+      const option = document.createElement("option");
+      option.value = profile.id;
+      option.textContent = profile.name;
+      return option;
+    }),
+  );
+  profileSelect.value = store.activeId ?? "";
+}
+
+async function startSoftphone(): Promise<void> {
+  await softphone?.stop();
+  softphone = null;
+
+  const store = await loadStore();
+  renderProfileSelect(store);
+  const profile = findActiveProfile(store);
+  setupNotice.hidden = profile !== null && isSipConfigured(profile) && isTicketzConfigured(profile);
+  if (!profile || !isSipConfigured(profile)) {
+    setRegistration(false, "Não configurado");
+    return;
+  }
+
+  softphone = new Softphone(profile, createHandlers(profile));
+  try {
+    await softphone.start();
+  } catch (error) {
+    setRegistration(false, "Falha na conexão");
+    showError(errorMessage(error));
+  }
+}
+
+answerBtn.addEventListener("click", () => {
+  clearError();
+  answerBtn.disabled = true;
+  answerBtn.textContent = "Atendendo...";
+  softphone
+    ?.answer()
+    .catch((error: unknown) => showError(errorMessage(error)))
+    .finally(() => {
+      answerBtn.disabled = false;
+      answerBtn.textContent = "Atender";
+    });
+});
+
+hangupBtn.addEventListener("click", () => {
+  softphone?.hangup().catch((error: unknown) => showError(errorMessage(error)));
+});
+
+profileSelect.addEventListener("change", async () => {
+  const store = await loadStore();
+  await saveStore({ ...store, activeId: profileSelect.value });
+});
 
 $<HTMLButtonElement>("open-settings").addEventListener("click", () => {
   void chrome.runtime.openOptionsPage();
@@ -115,9 +260,10 @@ document.addEventListener("visibilitychange", () => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && PROFILES_KEY in changes) {
-    refreshConnections();
+    void startSoftphone();
   }
 });
 
+renderCall();
 void refreshMicNotice();
-refreshConnections();
+void startSoftphone();
