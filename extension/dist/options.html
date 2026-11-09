@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Configurações - SRZAP-Extensão</title>
+    <script type="module" crossorigin src="/options.js"></script>
+    <link rel="modulepreload" crossorigin href="/chunks/styles-CXb31KmD.js">
+    <link rel="modulepreload" crossorigin href="/chunks/settings-DSABA3Bv.js">
+    <link rel="stylesheet" crossorigin href="/assets/styles-BIEADY4M.css">
+  </head>
+  <body class="options">
+    <main class="options-container">
+      <h1>Configurações do softphone</h1>
+      <p class="subtitle">Cadastre uma configuração para cada conexão de SIP e SRZAP. Escolha a ativa no painel lateral.</p>
+
+      <div class="profiles-toolbar">
+        <button id="add-profile" class="btn btn-primary" type="button">Adicionar configuração</button>
+      </div>
+      <ul id="profile-list" class="profile-list"></ul>
+      <p id="profiles-empty" class="empty" hidden>Nenhuma configuração cadastrada ainda.</p>
+
+      <dialog id="profile-dialog" class="profile-dialog">
+        <form id="settings-form" class="settings-form">
+          <h2 id="dialog-title">Nova configuração</h2>
+          <input name="id" type="hidden" />
+
+          <fieldset>
+            <legend>Identificação</legend>
+            <label>Nome da configuração
+              <input name="name" type="text" placeholder="Empresa Exemplo" required />
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Ramal SIP</legend>
+            <label>Endereço do servidor (WebSocket seguro)
+              <input name="sipServer" type="url" placeholder="wss://pbx.suaempresa.com.br:8089/ws" required />
+            </label>
+            <label>Domínio
+              <input name="sipDomain" type="text" placeholder="pbx.suaempresa.com.br" required />
+            </label>
+            <label>Ramal
+              <input name="sipUser" type="text" placeholder="1001" required />
+            </label>
+            <label>Senha do ramal
+              <input name="sipPassword" type="password" required />
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>SRZAP</legend>
+            <label>Endereço do SRZAP
+              <input name="ticketzUrl" type="url" placeholder="https://srzap.suaempresa.com.br" required />
+            </label>
+            <label>Chave de API
+              <input name="ticketzApiKey" type="password" required />
+            </label>
+            <label>Número da conexão usada para as ligações
+              <input name="whatsappId" type="number" min="1" step="1" required />
+              <span class="hint">ID da conexão cadastrada no SRZAP que será vinculada aos tickets criados por ligação.</span>
+            </label>
+            <label>Número da fila dos tickets
+              <input name="queueId" type="number" min="1" step="1" />
+              <span class="hint">ID da fila do SRZAP em que os tickets de ligação serão criados. Deixe em branco para não definir fila.</span>
+            </label>
+            <label>Número do usuário vinculado aos tickets
+              <input name="userId" type="number" min="1" step="1" />
+              <span class="hint">ID do usuário do SRZAP que ficará responsável pelos tickets de ligação. Deixe em branco para não vincular.</span>
+            </label>
+          </fieldset>
+
+          <div class="form-footer">
+            <p id="form-message" class="form-message" role="status"></p>
+            <div class="dialog-actions">
+              <button id="cancel-profile" class="btn btn-secondary" type="button">Cancelar</button>
+              <button type="submit" class="btn btn-primary">Salvar</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </main>
+  </body>
+</html>
