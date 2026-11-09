@@ -12,8 +12,15 @@
       <p class="subtitle">Cadastre uma configuração para cada conexão de SIP e SRZAP. Todas as conexões ficam ativas ao mesmo tempo no painel lateral.</p>
 
       <div class="profiles-toolbar">
-        <button id="add-profile" class="btn btn-primary" type="button">Adicionar configuração</button>
+        <div class="toolbar-actions">
+          <button id="import-profiles" class="btn btn-secondary" type="button">Importar</button>
+          <button id="export-profiles" class="btn btn-secondary" type="button">Exportar</button>
+          <button id="add-profile" class="btn btn-primary" type="button">Adicionar configuração</button>
+          <input id="import-file" type="file" accept="application/json,.json" hidden />
+        </div>
       </div>
+      <p class="hint transfer-hint">O arquivo exportado contém senhas e a chave de API. Guarde-o em local seguro.</p>
+      <p id="transfer-message" class="form-message" role="status"></p>
       <ul id="profile-list" class="profile-list"></ul>
       <p id="profiles-empty" class="empty" hidden>Nenhuma configuração cadastrada ainda.</p>
 

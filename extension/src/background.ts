@@ -29,6 +29,17 @@ async function sendStoredProfiles(): Promise<void> {
   sendExtensionMessage({ type: "apply-profiles", profiles });
 }
 
+async function callWindowPosition(): Promise<chrome.windows.CreateData> {
+  const host = await chrome.windows.getLastFocused().catch(() => null);
+  if (!host || host.state === "minimized") return {};
+  const { left, top, width, height } = host;
+  if (left === undefined || top === undefined || width === undefined || height === undefined) return {};
+  return {
+    left: Math.round(left + (width - CALL_WINDOW_SIZE.width) / 2),
+    top: Math.round(top + (height - CALL_WINDOW_SIZE.height) / 2),
+  };
+}
+
 async function openCallWindow(): Promise<void> {
   const stored = await chrome.storage.session.get(CALL_WINDOW_KEY);
   const existingId = stored[CALL_WINDOW_KEY];
@@ -42,6 +53,7 @@ async function openCallWindow(): Promise<void> {
     type: "popup",
     focused: true,
     ...CALL_WINDOW_SIZE,
+    ...(await callWindowPosition()),
   });
   if (win.id !== undefined) await chrome.storage.session.set({ [CALL_WINDOW_KEY]: win.id });
 }

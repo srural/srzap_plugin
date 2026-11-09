@@ -5,6 +5,7 @@ import {
   type Profile,
   type ProfileStore,
 } from "../settings";
+import { parseProfiles, serializeProfiles } from "./transfer";
 
 const addButton = document.getElementById("add-profile") as HTMLButtonElement;
 const profileList = document.getElementById("profile-list") as HTMLUListElement;
@@ -14,6 +15,10 @@ const dialogTitle = document.getElementById("dialog-title") as HTMLHeadingElemen
 const form = document.getElementById("settings-form") as HTMLFormElement;
 const message = document.getElementById("form-message") as HTMLParagraphElement;
 const cancelButton = document.getElementById("cancel-profile") as HTMLButtonElement;
+const exportButton = document.getElementById("export-profiles") as HTMLButtonElement;
+const importButton = document.getElementById("import-profiles") as HTMLButtonElement;
+const importInput = document.getElementById("import-file") as HTMLInputElement;
+const transferMessage = document.getElementById("transfer-message") as HTMLParagraphElement;
 
 const TEXT_FIELDS = [
   "name",
@@ -153,6 +158,47 @@ form.addEventListener("submit", async (event) => {
     await refreshList();
   } catch {
     showMessage("Não foi possível salvar a configuração. Tente novamente.", true);
+  }
+});
+
+function showTransferMessage(text: string, isError: boolean): void {
+  transferMessage.textContent = text;
+  transferMessage.classList.toggle("form-message-error", isError);
+}
+
+function downloadFile(content: string, filename: string): void {
+  const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+exportButton.addEventListener("click", async () => {
+  const store = await loadStore();
+  if (store.profiles.length === 0) {
+    showTransferMessage("Não há configurações para exportar.", true);
+    return;
+  }
+  downloadFile(serializeProfiles(store.profiles), "srzap-configuracoes.json");
+  showTransferMessage(`${store.profiles.length} configuração(ões) exportada(s).`, false);
+});
+
+importButton.addEventListener("click", () => importInput.click());
+
+importInput.addEventListener("change", async () => {
+  const file = importInput.files?.[0];
+  importInput.value = "";
+  if (!file) return;
+  try {
+    const imported = parseProfiles(await file.text());
+    const store = await loadStore();
+    await saveStore({ profiles: [...store.profiles, ...imported] });
+    await refreshList();
+    showTransferMessage(`${imported.length} configuração(ões) importada(s).`, false);
+  } catch (error) {
+    showTransferMessage(error instanceof Error ? error.message : "Não foi possível importar o arquivo.", true);
   }
 });
 

@@ -378,7 +378,18 @@ input {
 .profiles-toolbar {
   display: flex;
   justify-content: flex-end;
-  margin-bottom: 16px;
+  margin-bottom: 8px;
+}
+
+.toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.transfer-hint {
+  margin-bottom: 8px;
 }
 
 .profile-list {
