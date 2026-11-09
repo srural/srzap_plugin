@@ -126,6 +126,12 @@ p {
   overflow-wrap: anywhere;
 }
 
+.call-popup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .connection-call {
   display: flex;
   flex-direction: column;

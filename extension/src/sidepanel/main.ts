@@ -1,10 +1,14 @@
-import { PROFILES_KEY, loadStore, type Profile } from "../settings";
-import type { RegisteredCall } from "../ticketz/call-sync";
-import { Connection } from "./connection";
-
-const HISTORY_LIMIT = 20;
+import {
+  sendExtensionMessage,
+  type ConnectionState,
+  type ExtensionMessage,
+  type HistoryItem,
+  type HubState,
+} from "../call/protocol";
+import { renderTicketLine } from "../call/ui";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const find = <T extends HTMLElement>(root: ParentNode, selector: string) => root.querySelector(selector) as T;
 
 const setupNotice = $<HTMLElement>("setup-notice");
 const connectionList = $<HTMLUListElement>("connection-list");
@@ -13,79 +17,98 @@ const historyList = $<HTMLUListElement>("history-list");
 const historyEmpty = $<HTMLElement>("history-empty");
 const micNotice = $<HTMLElement>("mic-notice");
 
-interface ConnectionEntry {
-  connection: Connection;
-  snapshot: string;
+const cards = new Map<string, HTMLLIElement>();
+let renderedHistory = "";
+
+function createCard(id: string): HTMLLIElement {
+  const fragment = connectionTemplate.content.cloneNode(true) as DocumentFragment;
+  const card = fragment.firstElementChild as HTMLLIElement;
+  find<HTMLButtonElement>(card, ".answer-btn").addEventListener("click", () => {
+    sendExtensionMessage({ type: "answer", id });
+  });
+  find<HTMLButtonElement>(card, ".hangup-btn").addEventListener("click", () => {
+    sendExtensionMessage({ type: "hangup", id });
+  });
+  return card;
 }
 
-const entries = new Map<string, ConnectionEntry>();
-let queue: Promise<void> = Promise.resolve();
+function updateCard(card: HTMLLIElement, connection: ConnectionState): void {
+  const ringing = connection.phase === "ringing";
 
-function addHistoryEntry(record: RegisteredCall, connectionName: string): void {
+  find(card, ".connection-name").textContent = connection.name;
+  const status = find(card, ".connection-status");
+  status.textContent = connection.statusText;
+  status.classList.toggle("pill-ok", connection.registered);
+
+  find(card, ".connection-call").hidden = connection.phase === "idle";
+  find(card, ".call-state").textContent = ringing ? "Chamada recebida" : "Em ligação";
+  find(card, ".caller").textContent = connection.caller || "-";
+  renderTicketLine(find(card, ".ticket-line"), connection.ticketText, connection.ticketUrl);
+
+  const answerBtn = find<HTMLButtonElement>(card, ".answer-btn");
+  answerBtn.hidden = !ringing;
+  answerBtn.disabled = connection.answering;
+  answerBtn.textContent = connection.answering ? "Atendendo..." : "Atender";
+
+  const hangupBtn = find<HTMLButtonElement>(card, ".hangup-btn");
+  hangupBtn.hidden = connection.phase === "idle";
+  hangupBtn.textContent = ringing ? "Recusar" : "Desligar";
+
+  const errorEl = find(card, ".error-box");
+  errorEl.textContent = connection.error;
+  errorEl.hidden = !connection.error;
+}
+
+function renderConnections(connections: ConnectionState[]): void {
+  setupNotice.hidden = connections.length > 0;
+
+  const ids = new Set(connections.map((connection) => connection.id));
+  for (const [id, card] of cards) {
+    if (!ids.has(id)) {
+      card.remove();
+      cards.delete(id);
+    }
+  }
+
+  for (const connection of connections) {
+    let card = cards.get(connection.id);
+    if (!card) {
+      card = createCard(connection.id);
+      cards.set(connection.id, card);
+    }
+    updateCard(card, connection);
+    if (!card.isConnected) connectionList.append(card);
+  }
+}
+
+function historyItem(entry: HistoryItem): HTMLLIElement {
   const item = document.createElement("li");
   item.className = "history-item";
 
   const info = document.createElement("div");
   const number = document.createElement("strong");
-  number.textContent = record.number;
+  number.textContent = entry.number;
   const details = document.createElement("span");
   details.className = "muted";
-  details.textContent = `${connectionName} · ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+  const time = new Date(entry.time).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  details.textContent = `${entry.connectionName} · ${time}`;
   info.append(number, " ", details);
 
   item.append(info);
-  historyList.prepend(item);
-  while (historyList.children.length > HISTORY_LIMIT) {
-    historyList.lastElementChild?.remove();
-  }
-  historyEmpty.hidden = true;
+  return item;
 }
 
-async function removeEntry(id: string, entry: ConnectionEntry): Promise<void> {
-  entries.delete(id);
-  await entry.connection.stop();
-  entry.connection.element.remove();
+function renderHistory(history: HistoryItem[]): void {
+  historyEmpty.hidden = history.length > 0;
+  const key = JSON.stringify(history);
+  if (key === renderedHistory) return;
+  renderedHistory = key;
+  historyList.replaceChildren(...history.map(historyItem));
 }
 
-function entryFor(profile: Profile): ConnectionEntry {
-  const existing = entries.get(profile.id);
-  if (existing) return existing;
-  const created: ConnectionEntry = {
-    connection: new Connection(connectionTemplate, addHistoryEntry),
-    snapshot: "",
-  };
-  entries.set(profile.id, created);
-  return created;
-}
-
-async function applyStore(): Promise<void> {
-  const { profiles } = await loadStore();
-  setupNotice.hidden = profiles.length > 0;
-
-  const ids = new Set(profiles.map((profile) => profile.id));
-  await Promise.all(
-    [...entries]
-      .filter(([id]) => !ids.has(id))
-      .map(([id, entry]) => removeEntry(id, entry)),
-  );
-
-  const starts: Promise<void>[] = [];
-  for (const profile of profiles) {
-    const entry = entryFor(profile);
-    connectionList.append(entry.connection.element);
-    const snapshot = JSON.stringify(profile);
-    if (entry.snapshot !== snapshot) {
-      entry.snapshot = snapshot;
-      starts.push(entry.connection.configure(profile));
-    }
-  }
-  await Promise.all(starts);
-}
-
-function refreshConnections(): void {
-  queue = queue
-    .then(applyStore)
-    .catch((error: unknown) => console.error("Falha ao atualizar as conexões", error));
+function renderState(state: HubState): void {
+  renderConnections(state.connections);
+  renderHistory(state.history);
 }
 
 $<HTMLButtonElement>("open-settings").addEventListener("click", () => {
@@ -113,11 +136,9 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void refreshMicNotice();
 });
 
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && PROFILES_KEY in changes) {
-    refreshConnections();
-  }
+chrome.runtime.onMessage.addListener((message: ExtensionMessage) => {
+  if (message.type === "state") renderState(message.state);
 });
 
 void refreshMicNotice();
-refreshConnections();
+sendExtensionMessage({ type: "get-state" });

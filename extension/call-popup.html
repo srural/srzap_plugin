@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ligação - SRZAP-Extensão</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body class="panel">
+    <header class="panel-header">
+      <img class="brand-logo" src="./Logo_SRZAP.png" alt="SRZAP" />
+    </header>
+
+    <section class="card call-popup">
+      <p id="call-title" class="label">Chamada recebida</p>
+      <p id="call-connection" class="muted"></p>
+      <p id="call-caller" class="caller">-</p>
+      <p id="call-ticket" class="ticket-line"></p>
+      <div class="call-actions">
+        <button id="call-answer" class="btn btn-success" type="button">Atender</button>
+        <button id="call-hangup" class="btn btn-danger" type="button">Recusar</button>
+      </div>
+      <p id="call-error" class="error" hidden></p>
+    </section>
+
+    <script type="module" src="./src/call-popup/main.ts"></script>
+  </body>
+</html>

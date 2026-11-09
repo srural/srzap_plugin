@@ -3,7 +3,7 @@
   "name": "SRZAP-Extensão",
   "version": "1.0.0",
   "description": "Recebe chamadas SIP e registra cada ligacao como ticket no Ticketz.",
-  "permissions": ["sidePanel", "storage"],
+  "permissions": ["sidePanel", "storage", "offscreen"],
   "host_permissions": ["https://*/*", "http://*/*"],
   "icons": {
     "16": "icons/icon-16.png",

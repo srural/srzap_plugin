@@ -12,6 +12,8 @@ export default defineConfig({
         sidepanel: resolve(__dirname, "sidepanel.html"),
         options: resolve(__dirname, "options.html"),
         microphone: resolve(__dirname, "microphone.html"),
+        offscreen: resolve(__dirname, "offscreen.html"),
+        callPopup: resolve(__dirname, "call-popup.html"),
         background: resolve(__dirname, "src/background.ts"),
       },
       output: {
