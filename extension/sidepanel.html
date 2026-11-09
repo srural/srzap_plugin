@@ -9,14 +9,7 @@
   <body class="panel">
     <header class="panel-header">
       <h1><img class="brand-logo" src="./Logo_SRZAP.png" alt="SRZAP" /></h1>
-      <span id="reg-status" class="pill">Carregando...</span>
     </header>
-
-    <section id="profile-switch" class="profile-switch" hidden>
-      <label>Configuração ativa
-        <select id="profile-select" class="profile-select"></select>
-      </label>
-    </section>
 
     <section id="setup-notice" class="card notice" hidden>
       <p>Configure o ramal SIP e o Ticketz para começar a receber ligações.</p>
@@ -28,23 +21,36 @@
       <button id="open-mic-permission" class="btn btn-secondary" type="button">Liberar microfone</button>
     </section>
 
-    <section id="call-card" class="card call-card" hidden>
-      <p class="label" id="call-state">Chamada</p>
-      <p class="caller" id="caller-number">-</p>
-      <p class="ticket-line" id="ticket-line"></p>
-      <div class="call-actions">
-        <button id="answer-btn" class="btn btn-success" type="button" hidden>Atender</button>
-        <button id="hangup-btn" class="btn btn-danger" type="button" hidden>Desligar</button>
-      </div>
+    <section class="connections">
+      <h2>Conexões</h2>
+      <ul id="connection-list" class="connection-list"></ul>
     </section>
-
-    <section id="error-box" class="error" hidden></section>
 
     <section class="history">
       <h2>Ligações desta sessão</h2>
       <ul id="history-list" class="history-list"></ul>
       <p id="history-empty" class="empty">Nenhuma ligação recebida ainda.</p>
     </section>
+
+    <template id="connection-template">
+      <li class="card connection-card">
+        <div class="connection-header">
+          <strong class="connection-name"></strong>
+          <span class="pill connection-status">Carregando...</span>
+        </div>
+        <section class="connection-call" hidden>
+          <p class="label call-state">Chamada</p>
+          <p class="caller">-</p>
+          <p class="ticket-line"></p>
+          <div class="call-actions">
+            <button class="btn btn-success answer-btn" type="button" hidden>Atender</button>
+            <button class="btn btn-danger hangup-btn" type="button" hidden>Desligar</button>
+          </div>
+        </section>
+        <p class="error error-box" hidden></p>
+      </li>
+    </template>
+
     <script type="module" src="./src/sidepanel/main.ts"></script>
   </body>
 </html>

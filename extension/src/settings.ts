@@ -20,7 +20,6 @@ export interface Profile extends Settings {
 
 export interface ProfileStore {
   profiles: Profile[];
-  activeId: string | null;
 }
 
 export const defaultSettings: Settings = {
@@ -41,10 +40,10 @@ export async function loadStore(): Promise<ProfileStore> {
   if (store) return store;
 
   const legacy = stored[LEGACY_SETTINGS_KEY] as Partial<Settings> | undefined;
-  if (!legacy) return { profiles: [], activeId: null };
+  if (!legacy) return { profiles: [] };
 
   const profile: Profile = { ...defaultSettings, ...legacy, id: crypto.randomUUID(), name: "Principal" };
-  const migrated = buildStore([profile], profile.id);
+  const migrated: ProfileStore = { profiles: [profile] };
   await saveStore(migrated);
   await chrome.storage.local.remove(LEGACY_SETTINGS_KEY);
   return migrated;
@@ -52,15 +51,6 @@ export async function loadStore(): Promise<ProfileStore> {
 
 export async function saveStore(store: ProfileStore): Promise<void> {
   await chrome.storage.local.set({ [PROFILES_KEY]: store });
-}
-
-export function buildStore(profiles: Profile[], preferredId: string | null): ProfileStore {
-  const activeId = profiles.some((profile) => profile.id === preferredId) ? preferredId : (profiles[0]?.id ?? null);
-  return { profiles, activeId };
-}
-
-export function findActiveProfile(store: ProfileStore): Profile | null {
-  return store.profiles.find((profile) => profile.id === store.activeId) ?? null;
 }
 
 export function isSipConfigured(settings: Settings): boolean {
