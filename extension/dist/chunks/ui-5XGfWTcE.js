@@ -1,0 +1,1 @@
+function a(n){return n==="ringing"?"Chamada recebida":n==="dialing"?"Discando":"Em ligação"}function i(n,e,r){if(n.textContent="",!r){n.textContent=e;return}const t=document.createElement("a");t.href=r,t.target="_blank",t.rel="noopener",t.textContent=e,n.append(t)}export{a as c,i as r};

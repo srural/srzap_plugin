@@ -6,8 +6,8 @@
     <title>SRZAP-Extensão</title>
     <script type="module" crossorigin src="/sidepanel.js"></script>
     <link rel="modulepreload" crossorigin href="/chunks/modulepreload-polyfill-B5Qt9EMX.js">
-    <link rel="modulepreload" crossorigin href="/chunks/protocol-4Pod4N86.js">
-    <link rel="modulepreload" crossorigin href="/chunks/ui-ClYezmp5.js">
+    <link rel="modulepreload" crossorigin href="/chunks/protocol-CrW6XyUF.js">
+    <link rel="modulepreload" crossorigin href="/chunks/ui-5XGfWTcE.js">
     <link rel="stylesheet" crossorigin href="/assets/styles-Cxa36CpJ.css">
   </head>
   <body class="panel">
@@ -30,6 +30,20 @@
       <ul id="connection-list" class="connection-list"></ul>
     </section>
 
+    <section id="dialer" class="card dialer" hidden>
+      <h2>Discador</h2>
+      <form id="dialer-form" class="dialer-form">
+        <label class="label" for="dial-server">Servidor SIP de origem</label>
+        <select id="dial-server" class="dialer-select"></select>
+        <label class="label" for="dial-number">Número</label>
+        <div class="dialer-row">
+          <input id="dial-number" class="dialer-input" type="tel" inputmode="tel" placeholder="Ex.: 11999999999" autocomplete="off" />
+          <button class="btn btn-success" type="submit">Ligar</button>
+        </div>
+        <p id="dial-message" class="form-message form-message-error" hidden></p>
+      </form>
+    </section>
+
     <section class="history">
       <h2>Ligações desta sessão</h2>
       <ul id="history-list" class="history-list"></ul>
@@ -44,6 +58,7 @@
         </div>
         <section class="connection-call" hidden>
           <p class="label call-state">Chamada</p>
+          <p class="caller-name" hidden></p>
           <p class="caller">-</p>
           <p class="ticket-line"></p>
           <div class="call-actions">

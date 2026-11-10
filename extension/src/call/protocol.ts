@@ -1,6 +1,6 @@
 import type { Profile } from "../settings";
 
-export type CallPhase = "idle" | "ringing" | "active";
+export type CallPhase = "idle" | "ringing" | "dialing" | "active";
 
 export interface ConnectionState {
   id: string;
@@ -9,6 +9,7 @@ export interface ConnectionState {
   statusText: string;
   phase: CallPhase;
   caller: string;
+  callerName: string;
   ticketText: string;
   ticketUrl: string;
   error: string;
@@ -33,7 +34,14 @@ export type ExtensionMessage =
   | { type: "get-state" }
   | { type: "state"; state: HubState }
   | { type: "answer"; id: string }
-  | { type: "hangup"; id: string };
+  | { type: "hangup"; id: string }
+  | { type: "dial"; id: string; number: string };
+
+const DIAL_NUMBER_PATTERN = /^\+?[\d*#]{2,32}$/;
+
+export function isValidDialNumber(value: string): boolean {
+  return DIAL_NUMBER_PATTERN.test(value);
+}
 
 export function sendExtensionMessage(message: ExtensionMessage): void {
   chrome.runtime.sendMessage(message).catch(() => undefined);

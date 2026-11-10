@@ -20,6 +20,9 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage) => {
     case "hangup":
       hub.hangup(message.id);
       break;
+    case "dial":
+      hub.dial(message.id, message.number);
+      break;
   }
 });
 

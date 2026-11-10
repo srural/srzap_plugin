@@ -60,6 +60,13 @@ async function createContactFor(client: TicketzClient, number: string): Promise<
   }
 }
 
+export async function findCallerName(settings: Settings, callerId: string): Promise<string> {
+  const number = toInternationalNumber(digitsOnly(callerId));
+  const contact = await new TicketzClient(settings).findContactByNumber(number);
+  const name = contact?.name.trim() ?? "";
+  return digitsOnly(name) === digitsOnly(number) ? "" : name;
+}
+
 export async function addCallNote(settings: Settings, record: RegisteredCall, note: string): Promise<void> {
   await new TicketzClient(settings).addInternalNote(record.ticketId, note);
 }

@@ -37,6 +37,10 @@ export class CallHub {
     this.byId.get(id)?.hangup();
   }
 
+  dial(id: string, number: string): void {
+    this.byId.get(id)?.dial(number);
+  }
+
   private async applyProfiles(profiles: Profile[]): Promise<void> {
     const ids = new Set(profiles.map((profile) => profile.id));
     const removed = [...this.byId].filter(([id]) => !ids.has(id));

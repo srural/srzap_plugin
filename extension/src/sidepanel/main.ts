@@ -5,7 +5,8 @@ import {
   type HistoryItem,
   type HubState,
 } from "../call/protocol";
-import { renderTicketLine } from "../call/ui";
+import { callStateLabel, renderTicketLine } from "../call/ui";
+import { renderDialer } from "./dialer";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const find = <T extends HTMLElement>(root: ParentNode, selector: string) => root.querySelector(selector) as T;
@@ -41,7 +42,10 @@ function updateCard(card: HTMLLIElement, connection: ConnectionState): void {
   status.classList.toggle("pill-ok", connection.registered);
 
   find(card, ".connection-call").hidden = connection.phase === "idle";
-  find(card, ".call-state").textContent = ringing ? "Chamada recebida" : "Em ligação";
+  find(card, ".call-state").textContent = callStateLabel(connection.phase);
+  const callerName = find(card, ".caller-name");
+  callerName.textContent = connection.callerName;
+  callerName.hidden = !connection.callerName;
   find(card, ".caller").textContent = connection.caller || "-";
   renderTicketLine(find(card, ".ticket-line"), connection.ticketText, connection.ticketUrl);
 
@@ -108,6 +112,7 @@ function renderHistory(history: HistoryItem[]): void {
 
 function renderState(state: HubState): void {
   renderConnections(state.connections);
+  renderDialer(state.connections);
   renderHistory(state.history);
 }
 

@@ -4,12 +4,13 @@ import {
   addCallNote,
   callAnsweredNote,
   callEndedNote,
+  findCallerName,
   isInternalExtension,
   registerIncomingCall,
   type RegisteredCall,
 } from "../ticketz/call-sync";
 import { digitsOnly } from "../ticketz/client";
-import type { ConnectionState } from "./protocol";
+import { isValidDialNumber, type ConnectionState } from "./protocol";
 
 export interface ConnectionHandlers {
   onChange: () => void;
@@ -20,6 +21,7 @@ export interface ConnectionHandlers {
 const IDLE_CALL = {
   phase: "idle",
   caller: "",
+  callerName: "",
   ticketText: "",
   ticketUrl: "",
   error: "",
@@ -36,6 +38,7 @@ export class Connection {
   private currentRecord: Promise<RegisteredCall | null> = Promise.resolve(null);
   private answeredAt: Date | null = null;
   private currentCallerId = "";
+  private outgoing = false;
 
   constructor(
     id: string,
@@ -53,6 +56,7 @@ export class Connection {
     await this.stop();
     this.patch({ ...IDLE_CALL });
     this.answeredAt = null;
+    this.outgoing = false;
     this.currentRecord = Promise.resolve(null);
 
     if (!isSipConfigured(profile)) {
@@ -62,7 +66,7 @@ export class Connection {
 
     const softphone = new Softphone(profile, {
       onRegistrationChange: (registered, detail) => this.patch({ registered, statusText: detail }),
-      onIncomingCall: (callerId) => this.handleIncomingCall(callerId),
+      onIncomingCall: (callerId) => this.handleIncomingCall(callerId, profile),
       onCallActive: () => this.handleCallActive(profile),
       onCallEnded: () => this.handleCallEnded(profile),
     });
@@ -92,6 +96,28 @@ export class Connection {
     this.softphone?.hangup().catch((error: unknown) => this.patch({ error: errorMessage(error) }));
   }
 
+  dial(number: string): void {
+    if (!this.softphone || !this.state.registered) {
+      this.patch({ error: "Este servidor SIP ainda não está registrado." });
+      return;
+    }
+    if (this.state.phase !== "idle") {
+      this.patch({ error: "Este ramal já está em uma ligação." });
+      return;
+    }
+    if (!isValidDialNumber(number)) {
+      this.patch({ error: "Digite um número válido." });
+      return;
+    }
+
+    this.outgoing = true;
+    this.patch({ error: "", phase: "dialing", caller: number, callerName: "" });
+    this.softphone.dial(number).catch((error: unknown) => {
+      this.outgoing = false;
+      this.patch({ phase: "idle", error: errorMessage(error) });
+    });
+  }
+
   private patch(changes: Partial<ConnectionState>): void {
     this.state = { ...this.state, ...changes };
     this.handlers.onChange();
@@ -101,31 +127,48 @@ export class Connection {
     this.patch({ ticketText: text, ticketUrl: url });
   }
 
-  private handleIncomingCall(callerId: string): void {
+  private handleIncomingCall(callerId: string, profile: Profile): void {
     this.currentCallerId = callerId;
     this.answeredAt = null;
+    this.outgoing = false;
     this.currentRecord = Promise.resolve(null);
     this.patch({
       phase: "ringing",
       caller: digitsOnly(callerId) || "Número desconhecido",
+      callerName: "",
       error: "",
     });
     this.handlers.onIncomingCall();
+    void this.lookupCallerName(profile, callerId);
+  }
+
+  private async lookupCallerName(profile: Profile, callerId: string): Promise<void> {
+    if (isInternalExtension(callerId) || !isTicketzConfigured(profile)) return;
+    try {
+      const name = await findCallerName(profile, callerId);
+      if (!this.outgoing && this.currentCallerId === callerId && this.state.phase !== "idle") {
+        this.patch({ callerName: name });
+      }
+    } catch (error) {
+      console.warn("Não foi possível buscar o contato no SRZAP.", error);
+    }
   }
 
   private handleCallActive(profile: Profile): void {
     const answeredAt = new Date();
     this.answeredAt = answeredAt;
     this.patch({ phase: "active" });
+    if (this.outgoing) return;
     this.currentRecord = this.registerCallInTicketz(profile, this.currentCallerId);
     void this.logCallNote(profile, callAnsweredNote(answeredAt));
   }
 
   private handleCallEnded(profile: Profile): void {
-    const answeredAt = this.answeredAt;
+    const endedNoteStart = this.outgoing ? null : this.answeredAt;
     this.answeredAt = null;
+    this.outgoing = false;
     this.patch({ phase: "idle", ticketText: "", ticketUrl: "" });
-    if (answeredAt) void this.logCallNote(profile, callEndedNote(answeredAt, new Date()));
+    if (endedNoteStart) void this.logCallNote(profile, callEndedNote(endedNoteStart, new Date()));
   }
 
   private async registerCallInTicketz(profile: Profile, callerId: string): Promise<RegisteredCall | null> {
